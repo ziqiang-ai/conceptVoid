@@ -1,0 +1,450 @@
+openapi: 3.1.0
+info:
+  title: Concept Void API
+  version: 0.1.0
+  description: MVP API contract for Concept Void.
+servers:
+  - url: /api/v1
+paths:
+  /sessions:
+    post:
+      summary: Create anonymous session
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionResponse"
+  /projects:
+    post:
+      summary: Create project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      responses:
+        "200":
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+  /projects/{project_id}:
+    get:
+      summary: Get project
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Project detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+  /projects/{project_id}/extract-concepts:
+    post:
+      summary: Extract concepts with AI
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Extracted concepts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConceptExtractionResponse"
+  /projects/{project_id}/concepts:
+    put:
+      summary: Replace confirmed concepts for project
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [concepts]
+              properties:
+                concepts:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/ConceptInput"
+      responses:
+        "200":
+          description: Concepts saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConceptListResponse"
+  /projects/{project_id}/detect-voids:
+    post:
+      summary: Detect concept voids with AI
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Diagnosis completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnosisResponse"
+  /projects/{project_id}/diagnosis:
+    get:
+      summary: Get diagnosis
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Diagnosis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnosisResponse"
+  /candidates/{candidate_id}/action:
+    post:
+      summary: Accept or reject candidate
+      parameters:
+        - name: candidate_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [accept, reject]
+      responses:
+        "200":
+          description: Candidate updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateActionResponse"
+  /feedback:
+    post:
+      summary: Create feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFeedbackRequest"
+      responses:
+        "200":
+          description: Feedback saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /projects/{project_id}/generate-report:
+    post:
+      summary: Generate report
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Report generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+  /projects/{project_id}/report/latest:
+    get:
+      summary: Get latest report
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Latest report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+  /events:
+    post:
+      summary: Track product event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEventRequest"
+      responses:
+        "200":
+          description: Event saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+components:
+  parameters:
+    ProjectId:
+      name: project_id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    ApiMeta:
+      type: object
+      required: [request_id]
+      properties:
+        request_id:
+          type: string
+    OkResponse:
+      type: object
+      required: [ok, meta]
+      properties:
+        ok:
+          type: boolean
+        meta:
+          $ref: "#/components/schemas/ApiMeta"
+    ErrorResponse:
+      type: object
+      required: [ok, error, meta]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+        meta:
+          $ref: "#/components/schemas/ApiMeta"
+    SessionResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                session_id:
+                  type: string
+    CreateProjectRequest:
+      type: object
+      required: [goal]
+      properties:
+        title:
+          type: string
+        goal:
+          type: string
+          minLength: 20
+        existing_concepts_input:
+          type: string
+        current_confusion:
+          type: string
+        scenario_type:
+          type: string
+          enum: [general, product, research, writing, business]
+    Project:
+      type: object
+      required: [id, goal, status, scenario_type]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        goal:
+          type: string
+        existing_concepts_input:
+          type: string
+        current_confusion:
+          type: string
+        scenario_type:
+          type: string
+        status:
+          type: string
+        overall_diagnosis:
+          type: string
+    ProjectResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              $ref: "#/components/schemas/Project"
+    ConceptInput:
+      type: object
+      required: [name, layer, source]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        source:
+          type: string
+        layer:
+          type: string
+        confidence:
+          type: number
+    Concept:
+      allOf:
+        - $ref: "#/components/schemas/ConceptInput"
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+    ConceptListResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                concepts:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Concept"
+    ConceptExtractionResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                project_summary:
+                  type: string
+                initial_observation:
+                  type: string
+                concepts:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Concept"
+    Candidate:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        why_needed:
+          type: string
+        connects_to:
+          type: array
+          items:
+            type: string
+        action_suggestion:
+          type: string
+        status:
+          type: string
+    Void:
+      type: object
+      required: [id, title, void_type, severity, explanation, candidates]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        void_type:
+          type: string
+        severity:
+          type: integer
+        explanation:
+          type: string
+        consequence_if_missing:
+          type: string
+        related_concepts:
+          type: array
+          items:
+            type: string
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/Candidate"
+    DiagnosisResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                overall_diagnosis:
+                  type: string
+                voids:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Void"
+                next_steps:
+                  type: array
+                  items:
+                    type: string
+    CandidateActionResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                candidate:
+                  $ref: "#/components/schemas/Candidate"
+                concept:
+                  $ref: "#/components/schemas/Concept"
+    CreateFeedbackRequest:
+      type: object
+      required: [target_type, target_id, value]
+      properties:
+        project_id:
+          type: string
+        target_type:
+          type: string
+          enum: [void, candidate, report, page]
+        target_id:
+          type: string
+        value:
+          type: string
+        comment:
+          type: string
+    ReportResponse:
+      allOf:
+        - $ref: "#/components/schemas/OkResponse"
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                report_id:
+                  type: string
+                title:
+                  type: string
+                markdown_content:
+                  type: string
+    CreateEventRequest:
+      type: object
+      required: [event_name]
+      properties:
+        project_id:
+          type: string
+        event_name:
+          type: string
+        event_props:
+          type: object
+

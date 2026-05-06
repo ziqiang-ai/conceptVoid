@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(uuid())
+  email     String?   @unique
+  name      String?
+  status    String    @default("registered")
+  avatarUrl String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  sessions  Session[]
+  projects  Project[]
+  feedbacks Feedback[]
+  events    EventLog[]
+  aiLogs    AiCallLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id          String   @id @default(uuid())
+  userId      String?
+  anonymousId String?
+  userAgent   String?
+  ipHash      String?
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  projects  Project[]
+  feedbacks Feedback[]
+  events    EventLog[]
+  aiLogs    AiCallLog[]
+
+  @@index([userId])
+  @@index([anonymousId])
+  @@map("sessions")
+}
+
+model Project {
+  id                    String    @id @default(uuid())
+  userId                String?
+  sessionId             String?
+  title                 String?
+  goal                  String
+  rawInput              String
+  existingConceptsInput String?
+  currentConfusion      String?
+  scenarioType          String    @default("general")
+  status                String    @default("draft")
+  overallDiagnosis      String?
+  metadata              Json      @default("{}")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  archivedAt            DateTime?
+  deletedAt             DateTime?
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session    Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  concepts   Concept[]
+  relations  Relation[]
+  voids      Void[]
+  candidates Candidate[]
+  reports    Report[]
+  feedbacks  Feedback[]
+  events     EventLog[]
+  aiLogs     AiCallLog[]
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("projects")
+}
+
+model Concept {
+  id          String   @id @default(uuid())
+  projectId   String
+  name        String
+  description String?
+  source      String   @default("ai_extracted")
+  status      String   @default("draft")
+  layer       String   @default("unknown")
+  confidence  Decimal? @db.Decimal(4, 3)
+  sourceQuote String?
+  positionX   Decimal?
+  positionY   Decimal?
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  sourceRelations Relation[]  @relation("RelationSource")
+  targetRelations Relation[]  @relation("RelationTarget")
+  candidates      Candidate[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([source])
+  @@index([layer])
+  @@unique([projectId, name])
+  @@map("concepts")
+}
+
+model Relation {
+  id              String   @id @default(uuid())
+  projectId       String
+  sourceConceptId String
+  targetConceptId String
+  relationType    String   @default("unknown")
+  strength        Decimal  @default(0.5) @db.Decimal(4, 3)
+  explanation     String?
+  isAiGenerated   Boolean  @default(true)
+  userFeedback    String?
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceConcept Concept @relation("RelationSource", fields: [sourceConceptId], references: [id], onDelete: Cascade)
+  targetConcept Concept @relation("RelationTarget", fields: [targetConceptId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([sourceConceptId])
+  @@index([targetConceptId])
+  @@index([relationType])
+  @@map("relations")
+}
+
+model Void {
+  id                   String   @id @default(uuid())
+  projectId            String
+  title                String
+  voidType             String   @default("unknown")
+  severity             Int      @default(3)
+  explanation          String
+  consequenceIfMissing String?
+  status               String   @default("open")
+  relatedConceptNames  String[] @default([])
+  relatedConceptIds    String[] @default([])
+  sortOrder            Int      @default(0)
+  helpfulCount         Int      @default(0)
+  notHelpfulCount      Int      @default(0)
+  metadata             Json     @default("{}")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  candidates Candidate[]
+
+  @@index([projectId])
+  @@index([voidType])
+  @@index([status])
+  @@index([severity])
+  @@map("voids")
+}
+
+model Candidate {
+  id               String   @id @default(uuid())
+  projectId        String
+  voidId           String
+  conceptId        String?
+  name             String
+  description      String?
+  whyNeeded        String?
+  connectsTo       String[] @default([])
+  actionSuggestion String?
+  status           String   @default("suggested")
+  sortOrder        Int      @default(0)
+  metadata         Json     @default("{}")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  void    Void     @relation(fields: [voidId], references: [id], onDelete: Cascade)
+  concept Concept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([voidId])
+  @@index([status])
+  @@unique([voidId, name])
+  @@map("candidates")
+}
+
+model Report {
+  id              String   @id @default(uuid())
+  projectId       String
+  title           String?
+  summary         String?
+  markdownContent String
+  version         Int      @default(1)
+  generatedBy     String   @default("ai")
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([createdAt])
+  @@map("reports")
+}
+
+model Feedback {
+  id         String   @id @default(uuid())
+  userId     String?
+  sessionId  String?
+  projectId  String?
+  targetType String
+  targetId   String
+  value      String
+  comment    String?
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([targetType, targetId])
+  @@index([value])
+  @@index([createdAt])
+  @@map("feedback")
+}
+
+model EventLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  sessionId  String?
+  projectId  String?
+  eventName  String
+  eventProps Json     @default("{}")
+  pageUrl    String?
+  referrer   String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([eventName])
+  @@index([projectId])
+  @@index([sessionId])
+  @@index([createdAt])
+  @@map("event_logs")
+}
+
+model AiCallLog {
+  id            String   @id @default(uuid())
+  projectId     String?
+  userId        String?
+  sessionId     String?
+  requestId     String
+  promptType    String
+  model         String?
+  provider      String?
+  status        String   @default("success")
+  inputTokens   Int?
+  outputTokens  Int?
+  latencyMs     Int?
+  promptVersion String?
+  errorMessage  String?
+  inputSummary  Json?
+  outputJson    Json?
+  rawOutput     String?
+  createdAt     DateTime @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([requestId])
+  @@index([promptType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("ai_call_logs")
+}
+
