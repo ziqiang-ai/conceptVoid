@@ -42,7 +42,7 @@ if [ ! -d node_modules ]; then
   log "Installing npm dependencies..."
   npm install
 else
-  ok "node_modules present (run 'npm install' manually to update)"
+  ok "node_modules present"
 fi
 
 # ── PostgreSQL via Docker Compose ──────────────────────────────
@@ -71,15 +71,38 @@ npx prisma generate
 ok "Prisma client generated"
 
 log "Applying database migrations..."
-npx prisma migrate dev --skip-generate 2>/dev/null || {
+npx prisma migrate dev 2>/dev/null || {
   warn "No migrations found or migration skipped — run 'npm run prisma:migrate' to create one"
 }
 
 # ── Start dev server ───────────────────────────────────────────
+PORT="${PORT:-3000}"
+
+if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  if [ "${PORT:-3000}" = "3000" ]; then
+    warn "Port 3000 is already in use; looking for the next available port"
+    for candidate in 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010; do
+      if ! lsof -nP -iTCP:"$candidate" -sTCP:LISTEN >/dev/null 2>&1; then
+        PORT="$candidate"
+        break
+      fi
+    done
+  fi
+
+  if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    fail "Port $PORT is already in use. Set PORT to a free port and rerun this script."
+  fi
+fi
+
+if [ "$PORT" != "3000" ] && [ -z "${NEXT_DIST_DIR:-}" ]; then
+  export NEXT_DIST_DIR=".next-dev-$PORT"
+  warn "Using $NEXT_DIST_DIR so this dev server does not share the stuck .next lock"
+fi
+
 echo ""
 echo -e "${GREEN}══════════════════════════════════════════════════${NC}"
-echo -e "${GREEN}  Concept Void — starting dev server on :3000${NC}"
+echo -e "${GREEN}  Concept Void — starting dev server on :$PORT${NC}"
 echo -e "${GREEN}══════════════════════════════════════════════════${NC}"
 echo ""
 
-exec npm run dev
+exec npm run dev -- -p "$PORT"
